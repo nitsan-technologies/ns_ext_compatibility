@@ -7,8 +7,8 @@ $EM_CONF['ns_ext_compatibility'] = [
     ***  Live-Demo: https://demo.t3planet.com/t3-extensions/ext-compatibility *** Premium Version, Documentation & Free Support: https://t3planet.com/typo3-upgrade-extension-compatibility/',
 
     'category' => 'module',
-    'author' => 'T3Planet // NITSAN',
-    'author_email' => 'sanjay@nitsan.in',
+    'author' => 'Team T3Planet',
+    'author_email' => 'info@t3planet.de',
     'author_company' => 'T3Planet // NITSAN',
     'shy' => '',
     'priority' => '',
