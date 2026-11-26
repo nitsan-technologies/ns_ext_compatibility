@@ -51,18 +51,22 @@ class SendExtensionsReportTaskAdditionalFieldProvider implements AdditionalField
             }
         }
 
+        $mailSender = htmlspecialchars((string)$taskInfo['mailSender'], ENT_QUOTES | ENT_HTML5);
+        $mailTo = htmlspecialchars((string)$taskInfo['mailTo'], ENT_QUOTES | ENT_HTML5);
+        $excludeExtensionsFromCheck = htmlspecialchars((string)$taskInfo['excludeExtensionsFromCheck'], ENT_QUOTES | ENT_HTML5);
+
         // Inputfields
         $additionalFields = [
             'task_mailSender' => [
-                'code' => '<input type="text" name="tx_scheduler[mailSender]" value="' . $taskInfo['mailSender'] . '" />',
+                'code' => '<input type="text" name="tx_scheduler[mailSender]" value="' . $mailSender . '" />',
                 'label' => $this->translate('task.sendExtensionsReportTask.additionalFields.mailSender.label')
             ],
             'task_mailTo' => [
-                'code' => '<input type="text" name="tx_scheduler[mailTo]" value="' . $taskInfo['mailTo'] . '"/>',
+                'code' => '<input type="text" name="tx_scheduler[mailTo]" value="' . $mailTo . '"/>',
                 'label' => $this->translate('task.sendExtensionsReportTask.additionalFields.mailTo.label')
             ],
             'task_excludeExtensionsFromCheck' => [
-                'code' => '<textarea name="tx_scheduler[excludeExtensionsFromCheck]">' . $taskInfo['excludeExtensionsFromCheck'] . '</textarea>',
+                'code' => '<textarea name="tx_scheduler[excludeExtensionsFromCheck]">' . $excludeExtensionsFromCheck . '</textarea>',
                 'label' => $this->translate('task.sendExtensionsReportTask.additionalFields.excludeExtensionsFromCheck.label')
             ],
         ];

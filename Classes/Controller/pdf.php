@@ -16,9 +16,10 @@ class PDF extends FPDF
         $sitename = $GLOBALS['TYPO3_CONF_VARS']['SYS']['sitename'];
         $header = Localize::translate('typo3upgrad1', 'ns_ext_compatibility', ['sitename' => $sitename]);
 
-        // Logo
-        if (!empty($extConfig['pdflogo'])) {
-            $this->Image($extConfig['pdflogo'], 10, 8, 50, 10);
+        // Logo (JPG/PNG only; must resolve to a readable file under the project)
+        $customLogoPath = $this->resolveAllowedPdfLogoPath((string)($extConfig['pdflogo'] ?? ''));
+        if ($customLogoPath !== null) {
+            $this->Image($customLogoPath, 10, 8, 50, 10);
         } else {
             $defaultLogoPath = ExtensionManagementUtility::extPath('ns_ext_compatibility') . 'Resources/Public/Icons/t3planet-logo.png';
             if (is_file($defaultLogoPath)) {
@@ -285,5 +286,46 @@ class PDF extends FPDF
         } else {
             return Localize::translate($key, 'ns_ext_compatibility');
         }
+    }
+
+    /**
+     * Validate extConf pdflogo: existing JPG/PNG under project or public path.
+     * Invalid paths fall back to the default logo (export still works).
+     */
+    protected function resolveAllowedPdfLogoPath(string $path): ?string
+    {
+        $path = trim($path);
+        if ($path === '' || str_contains($path, "\0")) {
+            return null;
+        }
+
+        $candidates = [$path];
+        if (!str_starts_with($path, DIRECTORY_SEPARATOR)) {
+            $candidates[] = Environment::getPublicPath() . '/' . ltrim($path, '/');
+            $candidates[] = Environment::getProjectPath() . '/' . ltrim($path, '/');
+        }
+
+        $allowedRoots = array_filter([
+            realpath(Environment::getProjectPath()) ?: null,
+            realpath(Environment::getPublicPath()) ?: null,
+        ]);
+
+        foreach ($candidates as $candidate) {
+            $realPath = realpath($candidate);
+            if ($realPath === false || !is_file($realPath) || !is_readable($realPath)) {
+                continue;
+            }
+            $extension = strtolower(pathinfo($realPath, PATHINFO_EXTENSION));
+            if (!in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
+                continue;
+            }
+            foreach ($allowedRoots as $root) {
+                if (str_starts_with($realPath, rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
+                    return $realPath;
+                }
+            }
+        }
+
+        return null;
     }
 }

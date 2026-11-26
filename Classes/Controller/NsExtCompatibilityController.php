@@ -52,10 +52,7 @@ use TYPO3\CMS\Install\Service\Exception\RemoteFetchException;
 use TYPO3\CMS\Extbase\Utility\LocalizationUtility as Localize;
 use TYPO3\CMS\Extensionmanager\Domain\Repository\ExtensionRepository;
 use NITSAN\NsExtCompatibility\Domain\Repository\NsExtCompatibilityRepository;
-use \TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
-use NITSAN\NsExtCompatibility\Controller\pdf;
-
-
+use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 
 /**
  * Backend Controller
