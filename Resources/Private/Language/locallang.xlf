@@ -48,6 +48,12 @@
 			<trans-unit id="warning.selectProperTargetVersionHeadline">
 				<source>Please select proper target TYPO3 version.</source>
 			</trans-unit>
+			<trans-unit id="error.genericHeadline">
+				<source>An error occurred</source>
+			</trans-unit>
+			<trans-unit id="error.generic">
+				<source>The operation could not be completed. Please check the TYPO3 logs for details.</source>
+			</trans-unit>
 			<trans-unit id="btn.export">
 				<source>Export Report</source>
 			</trans-unit>
