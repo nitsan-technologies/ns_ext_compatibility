@@ -1,9 +1,9 @@
 <link rel="stylesheet" type="text/css" href="{f:uri.resource(path:'Css/main.css', extensionName: 'ns_ext_compatibility')}" media="all">
 <link rel="stylesheet" type="text/css" href="{f:uri.resource(path:'Css/backend-premium-strip.css', extensionName: 'ns_ext_compatibility')}" media="all">
 <f:be.pageRenderer
-    includeJsFiles="{
-      0:'TYPO3/CMS/NsExtCompatibility/Main'
-   }"
+    includeJavaScriptModules="{
+        0: '@nitsan/ns-ext-compatibility/Main.js'
+    }"
 />
 <f:if condition="{trialUrl}">
     <div class="ns-ext-compatibility-premium-strip d-flex flex-wrap align-items-center justify-content-between gap-3">

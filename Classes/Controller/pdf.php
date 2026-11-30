@@ -103,7 +103,10 @@ class PDF extends FPDF
         if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 12) {
             $titleWidth = $titleWidth + 20;
         }
-        if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 13) {
+        if ($sysDetail['typo3version'] < 14 && $sysDetail['targetVersion'] >= 13) {
+            $titleWidth = $titleWidth + 20;
+        }
+        if ($sysDetail['typo3version'] < 15 && $sysDetail['targetVersion'] >= 14) {
             $titleWidth = $titleWidth + 20;
         }
 
@@ -124,8 +127,11 @@ class PDF extends FPDF
         if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 12) {
             $this->Cell(20, 7, $this->translate('compatible12'), 1, 0, 'C', true);
         }
-        if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 13) {
+        if ($sysDetail['typo3version'] < 14 && $sysDetail['targetVersion'] >= 13) {
             $this->Cell(20, 7, $this->translate('compatible13'), 1, 0, 'C', true);
+        }
+        if ($sysDetail['typo3version'] < 15 && $sysDetail['targetVersion'] >= 14) {
+            $this->Cell(20, 7, $this->translate('compatible14'), 1, 0, 'C', true);
         }
         $this->Cell(22, 7, $this->translate('currentVersion'), 1, 0, 'C', true);
         $this->Cell(22, 7, $this->translate('newVersion'), 1, 0, 'C', true);
@@ -173,13 +179,26 @@ class PDF extends FPDF
                         }
                     }
                 }
-                if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 13) {
+                if ($sysDetail['typo3version'] < 14 && $sysDetail['targetVersion'] >= 13) {
                     if (isset($extension['compatible13']) && $extension['compatible13'] == 1) {
                         $this->SetTextColor(0, 115, 0);
                         $this->Cell(20, 7, $this->translate('yes'), 1, 0, 'C', false);
                     } else {
                         $this->SetTextColor(255, 0, 0);
                         if(isset($extension['customExt']) && $extension['customExt']) {
+                            $this->Cell(20, 7, $this->translate('unknown'), 1, 0, 'C', false);
+                        } else {
+                            $this->Cell(20, 7, $this->translate('no'), 1, 0, 'C', false);
+                        }
+                    }
+                }
+                if ($sysDetail['typo3version'] < 15 && $sysDetail['targetVersion'] >= 14) {
+                    if (isset($extension['compatible14']) && $extension['compatible14'] == 1) {
+                        $this->SetTextColor(0, 115, 0);
+                        $this->Cell(20, 7, $this->translate('yes'), 1, 0, 'C', false);
+                    } else {
+                        $this->SetTextColor(255, 0, 0);
+                        if (isset($extension['customExt']) && $extension['customExt']) {
                             $this->Cell(20, 7, $this->translate('unknown'), 1, 0, 'C', false);
                         } else {
                             $this->Cell(20, 7, $this->translate('no'), 1, 0, 'C', false);
@@ -231,8 +250,11 @@ class PDF extends FPDF
         if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 12) {
             $this->Cell(20, 7, $overviewReport['totalCompatible12'], 1, 0, 'C', true);
         }
-        if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 13) {
+        if ($sysDetail['typo3version'] < 14 && $sysDetail['targetVersion'] >= 13) {
             $this->Cell(20, 7, $overviewReport['totalCompatible13'], 1, 0, 'C', true);
+        }
+        if ($sysDetail['typo3version'] < 15 && $sysDetail['targetVersion'] >= 14) {
+            $this->Cell(20, 7, $overviewReport['totalCompatible14'] ?? 0, 1, 0, 'C', true);
         }
         $this->Cell(84, 7, '', 1, 0, 'C', true);
         $this->Ln(20);

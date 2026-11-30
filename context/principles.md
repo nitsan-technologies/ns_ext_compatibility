@@ -6,16 +6,16 @@
 
 ## Goal 1 — Nothing that works may break
 
-The extension declares TYPO3 v12–v13 (Composer and Classic mode), see `core.md`. TYPO3 14 is not supported yet.
+The extension declares TYPO3 v12–v13 (Composer and Classic mode), see `core.md`. Target-version checks include 14.x while running on v12/v13.
 
 - Keep every declared major working. Follow the existing version switches (`sysDetail.typo3version` checks in
   the templates, `getNumericTypo3Version()` in the controller) instead of inventing new ones.
 - Lowest PHP is 8.1 (TYPO3 12): no PHP 8.2+ syntax such as `readonly` classes or DNF types.
 - The report relies on the Extension Manager's TER list (`ExtensionRepository`, `ListUtility`) and on
   `get.typo3.org`; keep the report usable when either is outdated or unreachable.
-- The free version covers target versions 12.x and 13.x only. Adding a target version means touching the
+- Target versions are 12.x, 13.x and 14.x. Adding another major means touching the
   controller (`getAllExtensions()`, `detailAction()`, `getSysRequirementForTargetVersion()`), the header
-  select, the overview partial, `ext_conf_template.txt` and the PDF class together.
+  select, the overview partial, ExtTable/Detail, labels, `ext_conf_template.txt` and the PDF class together.
 - Prefer the smallest change that fixes the root cause. No drive-by refactors.
 - Run `tasks/run-quality.md` and re-test the affected flow before claiming done.
 

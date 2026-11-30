@@ -9,7 +9,7 @@ scheduler task not tested.*
    outdated, development) and the latest LTS from `get.typo3.org/json`, shown as dismissible notices.
 2. Warning when the Extension Manager's TER list is older than 30 days (text differs for Composer mode) and when
    the target version is lower than the installed one.
-3. `Partials/Common/Main.html`: header with "Export" (PDF) and the target-version select (12.x / 13.x; default
+3. `Partials/Common/Main.html`: header with "Export" (PDF) and the target-version select (12.x / 13.x / 14.x; default
    from the extension setting `typo3TargetVersion`), then three boxes: system information (site name, TYPO3,
    PHP, pages, root pages, languages), extension overview (installed / not installed / compatible counts) and
    target system requirements (PHP, MySQL, ImageMagick, PHP ini values vs. fixed requirements).

@@ -66,7 +66,7 @@ class NsExtCompatibilityController extends ActionController
     /**
      * Target versions offered by the module UI / extension settings.
      */
-    protected const ALLOWED_TARGET_VERSIONS = ['12.x', '13.x'];
+    protected const ALLOWED_TARGET_VERSIONS = ['12.x', '13.x', '14.x'];
 
     protected $NsExtCompatibilityRepository;
     protected $extensionRepository;
@@ -268,8 +268,8 @@ class NsExtCompatibilityController extends ActionController
                                 // Extract max TYPO3 CMS version (higherst)
                                 $maxVersion = (int)$dependency->getHighestVersion();
 
-                                for ($i = 6; $i <= 13; $i++) {
-                                    if ($minVersion <= $i+1 && $maxVersion >= $i) {
+                                for ($i = 6; $i <= 14; $i++) {
+                                    if ($minVersion <= $i + 1 && $maxVersion >= $i) {
                                         $nsExt['compatible' . $i] = 1;
                                     }
                                 }
@@ -399,6 +399,7 @@ class NsExtCompatibilityController extends ActionController
         $i = 1;
         $totalCompatible12 = 0;
         $totalCompatible13 = 0;
+        $totalCompatible14 = 0;
         $totalInstalled = 0;
         $totalNonInstalled = 0;
         $assignArray = [];
@@ -429,6 +430,9 @@ class NsExtCompatibilityController extends ActionController
                                 if ($minVersion <= 13 && $maxVersion >= 13) {
                                     $nsExt['compatible13'] = 1;
                                 }
+                                if ($minVersion <= 14 && $maxVersion >= 14) {
+                                    $nsExt['compatible14'] = 1;
+                                }
 
                                 if (version_compare($newNsVersion, $extension->getVersion(), '<')) {
                                     $newNsVersion = $extension->getVersion();
@@ -457,6 +461,9 @@ class NsExtCompatibilityController extends ActionController
                 if (isset($nsExt['compatible13']) && $nsExt['compatible13'] == 1) {
                     $totalCompatible13++;
                 }
+                if (isset($nsExt['compatible14']) && $nsExt['compatible14'] == 1) {
+                    $totalCompatible14++;
+                }
                 if (isset($nsExt['installed']) && $nsExt['installed'] == 1) {
                     $totalInstalled++;
                 } else {
@@ -475,6 +482,7 @@ class NsExtCompatibilityController extends ActionController
         $overviewReport['totalNonInstalled'] = $totalNonInstalled;
         $overviewReport['totalCompatible12'] = $totalCompatible12;
         $overviewReport['totalCompatible13'] = $totalCompatible13;
+        $overviewReport['totalCompatible14'] = $totalCompatible14;
 
         //Set overview array end
         $assignArray['overviewReport'] = $overviewReport;
@@ -596,6 +604,7 @@ public function getSysRequirementForTargetVersion($targetVersion): array
         return [
             '12.x' => ['php' => '8.1', 'mysql' => '8.0'],
             '13.x' => ['php' => '8.2', 'mysql' => '8.0'],
+            '14.x' => ['php' => '8.2', 'mysql' => '8.0'],
         ];
     }
 
