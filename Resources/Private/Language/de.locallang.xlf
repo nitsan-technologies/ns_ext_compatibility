@@ -47,6 +47,14 @@
                 <source>Please select proper target TYPO3 version.</source>
                 <target>Bitte wählen Sie die richtige TYPO3-Zielversion aus.</target>
             </trans-unit>
+            <trans-unit id="error.genericHeadline">
+                <source>An error occurred</source>
+                <target>Es ist ein Fehler aufgetreten</target>
+            </trans-unit>
+            <trans-unit id="error.generic">
+                <source>The operation could not be completed. Please check the TYPO3 logs for details.</source>
+                <target>Der Vorgang konnte nicht abgeschlossen werden. Bitte prüfen Sie die TYPO3-Logs für Details.</target>
+            </trans-unit>
             <trans-unit id="btn.export">
                 <source>Export Report</source>
                 <target>Liste exportieren</target>
