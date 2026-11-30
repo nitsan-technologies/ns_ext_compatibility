@@ -45,7 +45,7 @@ backend (`import $ from "jquery"`).
   itself, so they are not in the GitHub/Composer archive or the TER package (the TER release uploads the GitHub
   tag archive).
 - Translations: `locallang.xlf` (English source) and `de.locallang.xlf` in the repo; no Crowdin config.
-- Extension settings (`ext_conf_template.txt`): `typo3TargetVersion` (12.x / 13.x, default 13.x), `pdflogo`
+- Extension settings (`ext_conf_template.txt`): `typo3TargetVersion` (12.x / 13.x / 14.x, default 13.x), `pdflogo`
   (JPG/PNG path), `pdfcopyright`.
 
 ## Conventions
@@ -59,14 +59,8 @@ backend (`import $ from "jquery"`).
 
 All code-read unless marked.
 
-- **Module JavaScript probably never loads:** `Layouts/Default.html` passes the RequireJS-style name
-  `TYPO3/CMS/NsExtCompatibility/Main` to `f:be.pageRenderer includeJsFiles`, but `Main.js` is an ES module
-  (`import $ from "jquery"`) mapped as `@nitsan/ns-ext-compatibility/` in `JavaScriptModules.php` and never
-  loaded through `includeJavaScriptModules`. Without it, changing the target version does not submit the form
-  and the detail / all-versions links do not open their modal.
 - `listAction()` and `exportXlsAction()` fetch `https://get.typo3.org/json` on every call without error handling.
-- Target versions stop at 13.x: no 14.x option, `getAllExtensions()` counts only `compatible12/13`,
-  `detailAction()` loops 6–13.
+- Target versions: 12.x / 13.x / 14.x (`compatible12/13/14`, `detailAction()` loops 6–14).
 - `exportXlsAction()` exports a PDF (FPDF), not Excel; it ends with `die()`. PHPExcel 1.8 is bundled but unused.
 - `Classes/Controller/pdf.php` declares class `PDF` (file name in lower case), which PSR-4 cannot find on
   case-sensitive file systems in Composer mode.

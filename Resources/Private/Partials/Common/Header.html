@@ -17,6 +17,11 @@
                 <option value="13.x"><f:translate key="option.label13"/></option>
             </f:if>
         </f:if>
+        <f:if condition="{sysDetail.typo3version} < 15">
+            <f:if condition="{sysDetail.targetVersion}!='14.x'">
+                <option value="14.x"><f:translate key="option.label14"/></option>
+            </f:if>
+        </f:if>
     </select>
 </f:form>
 <p class="upgradeLabel"><f:translate key="typo3UpgradeOptLabel"/></p>
