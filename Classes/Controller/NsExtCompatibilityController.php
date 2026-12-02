@@ -42,6 +42,7 @@ use TYPO3\CMS\Backend\Template\ModuleTemplate;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Log\LogManager;
+use TYPO3\CMS\Core\Utility\CommandUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\VersionNumberUtility;
@@ -95,8 +96,12 @@ class NsExtCompatibilityController extends ActionController
         $downloadBaseUri = 'https://get.typo3.org/';
         $url = $downloadBaseUri . 'json';
         $versionJson = GeneralUtility::getUrl($url);
-        $ltsVersion = json_decode($versionJson, true);
-        $latest_lts = $ltsVersion['latest_lts'];
+        $ltsVersion = is_string($versionJson) && $versionJson !== ''
+            ? json_decode($versionJson, true)
+            : null;
+        $latest_lts = is_array($ltsVersion) && isset($ltsVersion['latest_lts']) && is_string($ltsVersion['latest_lts'])
+            ? $ltsVersion['latest_lts']
+            : '';
         $versionNew = '';
 
         $coreVersionService = GeneralUtility::makeInstance(CoreVersionService::class);
@@ -185,6 +190,7 @@ class NsExtCompatibilityController extends ActionController
         $assignArray['sysDetail'] = $sysDetail;
         $assignArray['targetSystemRequirement'] = $targetSystemRequirement;
         $assignArray['ltsVersion'] = $latest_lts;
+        $assignArray['isNewLtsAvailable'] = $latest_lts !== '' && version_compare($this->currentVersion, $latest_lts, '<');
         $assignArray['installedVersion'] = $this->currentVersion;
         $assignArray['versionType'] = $versionType;
         $assignArray['newVersion'] = $versionNew;
@@ -530,21 +536,17 @@ class NsExtCompatibilityController extends ActionController
      **/
 public function getSysRequirementForTargetVersion($targetVersion): array
 {
-    // Initialize mysqlVersion as empty string
+    // Initialize mysqlVersion and imageMagickVersion as empty strings
     $mysqlVersionString = '';
-    
+    $imageMagickVersion = '';
+
     try {
-        exec('convert -version', $imgmagic);
-        if ((int)VersionNumberUtility::getNumericTypo3Version() > 7) {
-            $mysqlVersionArray = $this->getMysqlVersion();
-            // Extract string from array
-            $mysqlVersionString = is_array($mysqlVersionArray) && isset($mysqlVersionArray[0]) 
-                ? (string)$mysqlVersionArray[0] 
-                : '';
-        } else {
-            preg_match('@[0-9]+\.[0-9]+\.[0-9]+@', shell_exec('mysql -V'), $matches);
-            $mysqlVersionString = $matches[0] ?? '';
-        }
+        $imageMagickVersion = $this->getImageMagickVersion();
+        $mysqlVersionArray = $this->getMysqlVersion();
+        // Extract string from array
+        $mysqlVersionString = is_array($mysqlVersionArray) && isset($mysqlVersionArray[0])
+            ? (string)$mysqlVersionArray[0]
+            : '';
     } catch (\Exception $e) {
         $this->handleExceptionWithGenericFlash($e, 'Failed to read server requirements for target version');
     }
@@ -564,7 +566,7 @@ public function getSysRequirementForTargetVersion($targetVersion): array
             ],
             'imageMagick' => [
                 'required' => explode('.', $version)[0] < 7 ? '-' : '6',
-                'current' => isset($imgmagic[0]) ? substr($imgmagic[0], 21, 5) : '',
+                'current' => $imageMagickVersion,
             ],
             'maxExecutionTime' => [
                 'required' => '240',
@@ -606,6 +608,33 @@ public function getSysRequirementForTargetVersion($targetVersion): array
             '13.x' => ['php' => '8.2', 'mysql' => '8.0'],
             '14.x' => ['php' => '8.2', 'mysql' => '8.0'],
         ];
+    }
+
+    /**
+     * Detect ImageMagick/GraphicsMagick version via PHP Imagick or TYPO3 CommandUtility.
+     */
+    protected function getImageMagickVersion(): string
+    {
+        if (extension_loaded('imagick') && class_exists(\Imagick::class)) {
+            $versionInfo = \Imagick::getVersion();
+            $versionString = is_array($versionInfo) ? (string)($versionInfo['versionString'] ?? '') : '';
+            if (preg_match('/(\d+\.\d+\.\d+)/', $versionString, $matches)) {
+                return $matches[1];
+            }
+        }
+
+        if (!empty($GLOBALS['TYPO3_CONF_VARS']['GFX']['processor_enabled'])) {
+            $command = CommandUtility::imageMagickCommand('identify', '-version');
+            if ($command !== '') {
+                $output = [];
+                CommandUtility::exec($command, $output);
+                if (isset($output[0]) && preg_match('/(\d+\.\d+\.\d+)/', $output[0], $matches)) {
+                    return $matches[1];
+                }
+            }
+        }
+
+        return '';
     }
 
     /**
