@@ -15,11 +15,13 @@
 		</tr>
 		<f:if condition="{typo3version} < 13">
 			<f:if condition="{targetVersion}>=12">
-				<tr  class="bgColor6" >
+				<tr class="bgColor6">
 					<td><f:translate key="totalCompatible12"/></td>
 					<td>{overviewReport.totalCompatible12}</td>
 				</tr>
 			</f:if>
+		</f:if>
+		<f:if condition="{typo3version} < 14">
 			<f:if condition="{targetVersion}>=13">
 				<tr class="bgColor6">
 					<td><f:translate key="totalCompatible13"/></td>
@@ -27,6 +29,13 @@
 				</tr>
 			</f:if>
 		</f:if>
-		</tr>
+		<f:if condition="{typo3version} < 15">
+			<f:if condition="{targetVersion}>=14">
+				<tr class="bgColor6">
+					<td><f:translate key="totalCompatible14"/></td>
+					<td>{overviewReport.totalCompatible14}</td>
+				</tr>
+			</f:if>
+		</f:if>
 	</tbody>
 </table>

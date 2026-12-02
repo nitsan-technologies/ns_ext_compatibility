@@ -4,12 +4,14 @@ namespace NITSAN\NsExtCompatibility\Task;
 /**
  * Class SendExtensionsReportTask
  */
-use NITSAN\NsExtCompatibility\Utility\Extension;
+use TYPO3\CMS\Backend\Routing\UriBuilder as BackendUriBuilder;
 use TYPO3\CMS\Core\Exception;
+use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Information\Typo3Version;
 use TYPO3\CMS\Core\Mail\MailMessage;
 use TYPO3\CMS\Core\Messaging\FlashMessage;
 use TYPO3\CMS\Core\Messaging\FlashMessageService;
+use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -19,7 +21,7 @@ use TYPO3\CMS\Extensionmanager\Utility\ListUtility;
 use TYPO3\CMS\Fluid\View\StandaloneView;
 use TYPO3\CMS\Install\Service\CoreVersionService;
 use TYPO3\CMS\Install\Service\Exception\RemoteFetchException;
-use \TYPO3\CMS\Scheduler\Task\AbstractTask;
+use TYPO3\CMS\Scheduler\Task\AbstractTask;
 
 class SendExtensionsReportTask extends AbstractTask
 {
@@ -149,24 +151,49 @@ class SendExtensionsReportTask extends AbstractTask
         }
 
 
-        $domain= explode('/typo3/', $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI']);
-
-        if (((isset($_SERVER['HTTPS'])) && (strtolower($_SERVER['HTTPS']) == 'on')) || ((isset($_SERVER['HTTP_X_FORWARDED_PROTO'])) && (strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) == 'https'))) {
-            $beDomain='https://' . $domain[0];
-        } else {
-            $beDomain='http://' . $domain[0] . '/typo3/';
-        }
-
-        $projectName=$GLOBALS['TYPO3_CONF_VARS']['SYS']['sitename'];
+        $projectName = $GLOBALS['TYPO3_CONF_VARS']['SYS']['sitename'];
 
         $view->setPartialRootPaths(['0'=>ExtensionManagementUtility::extPath('ns_ext_compatibility') . 'Resources/Private/Partials/']);
         $view->setLayoutRootPaths(['0'=>ExtensionManagementUtility::extPath('ns_ext_compatibility') . 'Resources/Private/Layouts/']);
         $view->setTemplatePathAndFilename(ExtensionManagementUtility::extPath('ns_ext_compatibility') . 'Resources/Private/Templates/Mail/Report.html');
         $view->assign('extReports', $extReports);
         $view->assign('projectName', $projectName);
-        $view->assign('beDomain', $beDomain);
+        $view->assign('beDomain', $this->resolveBackendDomain());
 
         return $view->render();
+    }
+
+    /**
+     * Absolute backend URL for mail links (site base, else request site URL, else module route).
+     * Avoids building links from raw Host / REQUEST_URI. Prefer site config so CLI/cron
+     * (no BE session) still works — BackendUriBuilder needs a session token.
+     */
+    protected function resolveBackendDomain(): string
+    {
+        try {
+            $sites = GeneralUtility::makeInstance(SiteFinder::class)->getAllSites();
+            if ($sites !== []) {
+                $site = reset($sites);
+                return rtrim((string)$site->getBase(), '/') . '/typo3/';
+            }
+        } catch (\Throwable) {
+            // Fall through.
+        }
+
+        $request = $GLOBALS['TYPO3_REQUEST'] ?? null;
+        if ($request !== null) {
+            $normalizedParams = $request->getAttribute('normalizedParams');
+            if ($normalizedParams instanceof NormalizedParams) {
+                return rtrim($normalizedParams->getSiteUrl(), '/') . '/typo3/';
+            }
+        }
+
+        try {
+            return (string)GeneralUtility::makeInstance(BackendUriBuilder::class)
+                ->buildUriFromRoute('ns_ext_compatibility', [], BackendUriBuilder::ABSOLUTE_URL);
+        } catch (\Throwable) {
+            return '';
+        }
     }
 
     /**

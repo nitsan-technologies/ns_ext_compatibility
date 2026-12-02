@@ -41,6 +41,8 @@ use TYPO3\CMS\Backend\Routing\UriBuilder as BackendUriBuilder;
 use TYPO3\CMS\Backend\Template\ModuleTemplate;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Log\LogManager;
+use TYPO3\CMS\Core\Utility\CommandUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\VersionNumberUtility;
@@ -52,10 +54,7 @@ use TYPO3\CMS\Install\Service\Exception\RemoteFetchException;
 use TYPO3\CMS\Extbase\Utility\LocalizationUtility as Localize;
 use TYPO3\CMS\Extensionmanager\Domain\Repository\ExtensionRepository;
 use NITSAN\NsExtCompatibility\Domain\Repository\NsExtCompatibilityRepository;
-use \TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
-use NITSAN\NsExtCompatibility\Controller\pdf;
-
-
+use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 
 /**
  * Backend Controller
@@ -64,6 +63,11 @@ class NsExtCompatibilityController extends ActionController
 {
     protected const NS_LICENSE_MODULE = 'nitsan_nslicensemodule';
     protected const NS_LICENSE_FREE_SECTION_ANCHOR = '#free-section';
+
+    /**
+     * Target versions offered by the module UI / extension settings.
+     */
+    protected const ALLOWED_TARGET_VERSIONS = ['12.x', '13.x', '14.x'];
 
     protected $NsExtCompatibilityRepository;
     protected $extensionRepository;
@@ -92,8 +96,12 @@ class NsExtCompatibilityController extends ActionController
         $downloadBaseUri = 'https://get.typo3.org/';
         $url = $downloadBaseUri . 'json';
         $versionJson = GeneralUtility::getUrl($url);
-        $ltsVersion = json_decode($versionJson, true);
-        $latest_lts = $ltsVersion['latest_lts'];
+        $ltsVersion = is_string($versionJson) && $versionJson !== ''
+            ? json_decode($versionJson, true)
+            : null;
+        $latest_lts = is_array($ltsVersion) && isset($ltsVersion['latest_lts']) && is_string($ltsVersion['latest_lts'])
+            ? $ltsVersion['latest_lts']
+            : '';
         $versionNew = '';
 
         $coreVersionService = GeneralUtility::makeInstance(CoreVersionService::class);
@@ -108,7 +116,7 @@ class NsExtCompatibilityController extends ActionController
             $isUpdateAvailable = $this->isYoungerPatchReleaseAvailable($coreVersionService);
             $isMaintainedVersion = $this->isVersionActivelyMaintained($coreVersionService);
         } catch (\Exception $e) {
-            $this->addFlashMessage($e->getMessage(), 'Exception: ' . $e->getCode(), ContextualFeedbackSeverity::ERROR);
+            $this->handleExceptionWithGenericFlash($e, 'Failed to resolve TYPO3 core version status');
         }
 
         if (!$isUpdateAvailable && $isMaintainedVersion) {
@@ -132,8 +140,9 @@ class NsExtCompatibilityController extends ActionController
         //Get typo3 target version from argument and set new target version start
         $arguments = $this->request->getArguments();
         if (isset($arguments['tx_nsextcompatibility_tools_nsextcompatibilitynsextcompatibility']['targetVersion'])) {
-            $targetVersion = $arguments['tx_nsextcompatibility_tools_nsextcompatibilitynsextcompatibility']['targetVersion'];
-            $sysDetail['targetVersion'] = $targetVersion;
+            $sysDetail['targetVersion'] = $this->resolveTargetVersion(
+                (string)$arguments['tx_nsextcompatibility_tools_nsextcompatibilitynsextcompatibility']['targetVersion']
+            );
         }
 
         //Waning Message as per typo3 installation mode
@@ -181,6 +190,7 @@ class NsExtCompatibilityController extends ActionController
         $assignArray['sysDetail'] = $sysDetail;
         $assignArray['targetSystemRequirement'] = $targetSystemRequirement;
         $assignArray['ltsVersion'] = $latest_lts;
+        $assignArray['isNewLtsAvailable'] = $latest_lts !== '' && version_compare($this->currentVersion, $latest_lts, '<');
         $assignArray['installedVersion'] = $this->currentVersion;
         $assignArray['versionType'] = $versionType;
         $assignArray['newVersion'] = $versionNew;
@@ -199,7 +209,9 @@ class NsExtCompatibilityController extends ActionController
     {
         $arguments = $this->request->getArguments();
         $extension = $arguments['extension'];
-        $nsTargetVersion = $arguments['targetVersion'];
+        $nsTargetVersion = $this->resolveTargetVersion(
+            isset($arguments['targetVersion']) ? (string)$arguments['targetVersion'] : null
+        );
         $allVersions = $this->extensionRepository->findByExtensionKeyOrderedByVersion($extension);
         $newNsVersion = 0;
         foreach ($allVersions as $extension) {
@@ -240,7 +252,9 @@ class NsExtCompatibilityController extends ActionController
     {
         $arguments = $this->request->getArguments();
         $extKey = $arguments['extKey'];
-        $detailTargetVersion = $arguments['targetVersion'];
+        $detailTargetVersion = $this->resolveTargetVersion(
+            isset($arguments['targetVersion']) ? (string)$arguments['targetVersion'] : null
+        );
         //Get an extension list
         $myExtList = GeneralUtility::makeInstance(ListUtility::class);
         $allExtensions = $myExtList->getAvailableAndInstalledExtensionsWithAdditionalInformation();
@@ -260,8 +274,8 @@ class NsExtCompatibilityController extends ActionController
                                 // Extract max TYPO3 CMS version (higherst)
                                 $maxVersion = (int)$dependency->getHighestVersion();
 
-                                for ($i = 6; $i <= 13; $i++) {
-                                    if ($minVersion <= $i+1 && $maxVersion >= $i) {
+                                for ($i = 6; $i <= 14; $i++) {
+                                    if ($minVersion <= $i + 1 && $maxVersion >= $i) {
                                         $nsExt['compatible' . $i] = 1;
                                     }
                                 }
@@ -331,7 +345,7 @@ class NsExtCompatibilityController extends ActionController
             $isUpdateAvailable = $this->isYoungerPatchReleaseAvailable($coreVersionService);
             $isMaintainedVersion = $this->isVersionActivelyMaintained($coreVersionService);
         } catch (\Exception $e) {
-            $this->addFlashMessage($e->getMessage(), 'Exception: ' . $e->getCode(), ContextualFeedbackSeverity::ERROR);
+            $this->handleExceptionWithGenericFlash($e, 'Failed to resolve TYPO3 core version status for PDF export');
         }
 
         if (!$isUpdateAvailable && $isMaintainedVersion) {
@@ -354,16 +368,16 @@ class NsExtCompatibilityController extends ActionController
 
 
         $arguments = $this->request->getArguments();
-        $targetVersion = $arguments['targetVersion'];
+        $targetVersion = $this->resolveTargetVersion(
+            isset($arguments['targetVersion']) ? (string)$arguments['targetVersion'] : null
+        );
 
         $assignArray = $this->getAllExtensions($targetVersion);
         $extensionlist = $assignArray['extensionlist'];
         $overviewReport = $assignArray['overviewReport'];
 
         $sysDetail = $this->getSysDetail();
-        if (isset($targetVersion)) {
-            $sysDetail['targetVersion'] = $targetVersion;
-        }
+        $sysDetail['targetVersion'] = $targetVersion;
 
         //Get system requirement for targetversion
         $targetSystemRequirement = $this->getSysRequirementForTargetVersion($sysDetail['targetVersion']);
@@ -391,6 +405,7 @@ class NsExtCompatibilityController extends ActionController
         $i = 1;
         $totalCompatible12 = 0;
         $totalCompatible13 = 0;
+        $totalCompatible14 = 0;
         $totalInstalled = 0;
         $totalNonInstalled = 0;
         $assignArray = [];
@@ -421,6 +436,9 @@ class NsExtCompatibilityController extends ActionController
                                 if ($minVersion <= 13 && $maxVersion >= 13) {
                                     $nsExt['compatible13'] = 1;
                                 }
+                                if ($minVersion <= 14 && $maxVersion >= 14) {
+                                    $nsExt['compatible14'] = 1;
+                                }
 
                                 if (version_compare($newNsVersion, $extension->getVersion(), '<')) {
                                     $newNsVersion = $extension->getVersion();
@@ -449,6 +467,9 @@ class NsExtCompatibilityController extends ActionController
                 if (isset($nsExt['compatible13']) && $nsExt['compatible13'] == 1) {
                     $totalCompatible13++;
                 }
+                if (isset($nsExt['compatible14']) && $nsExt['compatible14'] == 1) {
+                    $totalCompatible14++;
+                }
                 if (isset($nsExt['installed']) && $nsExt['installed'] == 1) {
                     $totalInstalled++;
                 } else {
@@ -467,6 +488,7 @@ class NsExtCompatibilityController extends ActionController
         $overviewReport['totalNonInstalled'] = $totalNonInstalled;
         $overviewReport['totalCompatible12'] = $totalCompatible12;
         $overviewReport['totalCompatible13'] = $totalCompatible13;
+        $overviewReport['totalCompatible14'] = $totalCompatible14;
 
         //Set overview array end
         $assignArray['overviewReport'] = $overviewReport;
@@ -496,7 +518,9 @@ class NsExtCompatibilityController extends ActionController
         $extConfig = $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['ns_ext_compatibility'] ?? [];
         $sysDetail['phpversion'] = substr(phpversion(), 0, 6);
 
-        $sysDetail['targetVersion'] = (string)($extConfig['typo3TargetVersion'] ?? '13.x');
+        $sysDetail['targetVersion'] = $this->resolveTargetVersion(
+            isset($extConfig['typo3TargetVersion']) ? (string)$extConfig['typo3TargetVersion'] : null
+        );
 
         $sysDetail['sitename'] = $GLOBALS['TYPO3_CONF_VARS']['SYS']['sitename'];
         $sysDetail['typo3version'] = VersionNumberUtility::getNumericTypo3Version();
@@ -512,29 +536,22 @@ class NsExtCompatibilityController extends ActionController
      **/
 public function getSysRequirementForTargetVersion($targetVersion): array
 {
-    // Initialize mysqlVersion as empty string
+    // Initialize mysqlVersion and imageMagickVersion as empty strings
     $mysqlVersionString = '';
-    
+    $imageMagickVersion = '';
+
     try {
-        exec('convert -version', $imgmagic);
-        if ((int)VersionNumberUtility::getNumericTypo3Version() > 7) {
-            $mysqlVersionArray = $this->getMysqlVersion();
-            // Extract string from array
-            $mysqlVersionString = is_array($mysqlVersionArray) && isset($mysqlVersionArray[0]) 
-                ? (string)$mysqlVersionArray[0] 
-                : '';
-        } else {
-            preg_match('@[0-9]+\.[0-9]+\.[0-9]+@', shell_exec('mysql -V'), $matches);
-            $mysqlVersionString = $matches[0] ?? '';
-        }
+        $imageMagickVersion = $this->getImageMagickVersion();
+        $mysqlVersionArray = $this->getMysqlVersion();
+        // Extract string from array
+        $mysqlVersionString = is_array($mysqlVersionArray) && isset($mysqlVersionArray[0])
+            ? (string)$mysqlVersionArray[0]
+            : '';
     } catch (\Exception $e) {
-        $this->addFlashMessage($e->getMessage(), 'Exception: ' . $e->getCode(), ContextualFeedbackSeverity::ERROR);
+        $this->handleExceptionWithGenericFlash($e, 'Failed to read server requirements for target version');
     }
 
-    $versions = [
-        '12.x' => ['php' => '8.1', 'mysql' => '8.0'],
-        '13.x' => ['php' => '8.2', 'mysql' => '8.0']
-    ];
+    $versions = $this->getSupportedTargetVersionRequirements();
 
     $typo3Config = [];
     foreach ($versions as $version => $requirements) {
@@ -549,7 +566,7 @@ public function getSysRequirementForTargetVersion($targetVersion): array
             ],
             'imageMagick' => [
                 'required' => explode('.', $version)[0] < 7 ? '-' : '6',
-                'current' => isset($imgmagic[0]) ? substr($imgmagic[0], 21, 5) : '',
+                'current' => $imageMagickVersion,
             ],
             'maxExecutionTime' => [
                 'required' => '240',
@@ -574,16 +591,88 @@ public function getSysRequirementForTargetVersion($targetVersion): array
         ];
     }
 
-    $targetVersion = is_string($targetVersion) ? $targetVersion : '';
-    if (!isset($typo3Config[$targetVersion])) {
-        $targetVersion = '13.x';
-    }
-    if (!isset($typo3Config[$targetVersion])) {
-        $targetVersion = (string)array_key_first($typo3Config);
-    }
+    $targetVersion = $this->resolveTargetVersion(is_string($targetVersion) ? $targetVersion : null);
 
     return $typo3Config[$targetVersion] ?? [];
 }
+
+    /**
+     * PHP/MySQL requirements keyed by allowed target version labels.
+     *
+     * @return array<string, array{php: string, mysql: string}>
+     */
+    protected function getSupportedTargetVersionRequirements(): array
+    {
+        return [
+            '12.x' => ['php' => '8.1', 'mysql' => '8.0'],
+            '13.x' => ['php' => '8.2', 'mysql' => '8.0'],
+            '14.x' => ['php' => '8.2', 'mysql' => '8.0'],
+        ];
+    }
+
+    /**
+     * Detect ImageMagick/GraphicsMagick version via PHP Imagick or TYPO3 CommandUtility.
+     */
+    protected function getImageMagickVersion(): string
+    {
+        if (extension_loaded('imagick') && class_exists(\Imagick::class)) {
+            $versionInfo = \Imagick::getVersion();
+            $versionString = is_array($versionInfo) ? (string)($versionInfo['versionString'] ?? '') : '';
+            if (preg_match('/(\d+\.\d+\.\d+)/', $versionString, $matches)) {
+                return $matches[1];
+            }
+        }
+
+        if (!empty($GLOBALS['TYPO3_CONF_VARS']['GFX']['processor_enabled'])) {
+            $command = CommandUtility::imageMagickCommand('identify', '-version');
+            if ($command !== '') {
+                $output = [];
+                CommandUtility::exec($command, $output);
+                if (isset($output[0]) && preg_match('/(\d+\.\d+\.\d+)/', $output[0], $matches)) {
+                    return $matches[1];
+                }
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Allow-list request/extConf target versions; invalid values fall back like before.
+     */
+    protected function resolveTargetVersion(?string $requested = null): string
+    {
+        $allowed = self::ALLOWED_TARGET_VERSIONS;
+        $extConfig = $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['ns_ext_compatibility'] ?? [];
+        $fallback = (string)($extConfig['typo3TargetVersion'] ?? '13.x');
+        if (!in_array($fallback, $allowed, true)) {
+            $fallback = in_array('13.x', $allowed, true) ? '13.x' : $allowed[0];
+        }
+        if ($requested !== null && $requested !== '' && in_array($requested, $allowed, true)) {
+            return $requested;
+        }
+
+        return $fallback;
+    }
+
+    /**
+     * Log the real exception; show a generic flash so BE users still see a failure.
+     */
+    protected function handleExceptionWithGenericFlash(\Throwable $exception, string $logContext): void
+    {
+        GeneralUtility::makeInstance(LogManager::class)
+            ->getLogger(__CLASS__)
+            ->error(
+                $logContext . ': ' . $exception->getMessage(),
+                ['exception' => $exception, 'code' => $exception->getCode()]
+            );
+
+        $this->addFlashMessage(
+            (string)$this->translate('error.generic'),
+            (string)$this->translate('error.genericHeadline'),
+            ContextualFeedbackSeverity::ERROR
+        );
+    }
 
     /**
      * @param string $key
@@ -642,7 +731,7 @@ public function getSysRequirementForTargetVersion($targetVersion): array
                     ->getConnectionByName($connectionName)
                     ->getServerVersion();
             } catch (\Exception $exception) {
-                $this->addFlashMessage($exception->getMessage(), 'Exception: ' . $exception->getCode(), ContextualFeedbackSeverity::ERROR);
+                $this->handleExceptionWithGenericFlash($exception, 'Failed to read database server version');
             }
         }
 

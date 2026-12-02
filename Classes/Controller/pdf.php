@@ -16,9 +16,10 @@ class PDF extends FPDF
         $sitename = $GLOBALS['TYPO3_CONF_VARS']['SYS']['sitename'];
         $header = Localize::translate('typo3upgrad1', 'ns_ext_compatibility', ['sitename' => $sitename]);
 
-        // Logo
-        if (!empty($extConfig['pdflogo'])) {
-            $this->Image($extConfig['pdflogo'], 10, 8, 50, 10);
+        // Logo (JPG/PNG only; must resolve to a readable file under the project)
+        $customLogoPath = $this->resolveAllowedPdfLogoPath((string)($extConfig['pdflogo'] ?? ''));
+        if ($customLogoPath !== null) {
+            $this->Image($customLogoPath, 10, 8, 50, 10);
         } else {
             $defaultLogoPath = ExtensionManagementUtility::extPath('ns_ext_compatibility') . 'Resources/Public/Icons/t3planet-logo.png';
             if (is_file($defaultLogoPath)) {
@@ -102,7 +103,10 @@ class PDF extends FPDF
         if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 12) {
             $titleWidth = $titleWidth + 20;
         }
-        if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 13) {
+        if ($sysDetail['typo3version'] < 14 && $sysDetail['targetVersion'] >= 13) {
+            $titleWidth = $titleWidth + 20;
+        }
+        if ($sysDetail['typo3version'] < 15 && $sysDetail['targetVersion'] >= 14) {
             $titleWidth = $titleWidth + 20;
         }
 
@@ -123,8 +127,11 @@ class PDF extends FPDF
         if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 12) {
             $this->Cell(20, 7, $this->translate('compatible12'), 1, 0, 'C', true);
         }
-        if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 13) {
+        if ($sysDetail['typo3version'] < 14 && $sysDetail['targetVersion'] >= 13) {
             $this->Cell(20, 7, $this->translate('compatible13'), 1, 0, 'C', true);
+        }
+        if ($sysDetail['typo3version'] < 15 && $sysDetail['targetVersion'] >= 14) {
+            $this->Cell(20, 7, $this->translate('compatible14'), 1, 0, 'C', true);
         }
         $this->Cell(22, 7, $this->translate('currentVersion'), 1, 0, 'C', true);
         $this->Cell(22, 7, $this->translate('newVersion'), 1, 0, 'C', true);
@@ -172,13 +179,26 @@ class PDF extends FPDF
                         }
                     }
                 }
-                if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 13) {
+                if ($sysDetail['typo3version'] < 14 && $sysDetail['targetVersion'] >= 13) {
                     if (isset($extension['compatible13']) && $extension['compatible13'] == 1) {
                         $this->SetTextColor(0, 115, 0);
                         $this->Cell(20, 7, $this->translate('yes'), 1, 0, 'C', false);
                     } else {
                         $this->SetTextColor(255, 0, 0);
                         if(isset($extension['customExt']) && $extension['customExt']) {
+                            $this->Cell(20, 7, $this->translate('unknown'), 1, 0, 'C', false);
+                        } else {
+                            $this->Cell(20, 7, $this->translate('no'), 1, 0, 'C', false);
+                        }
+                    }
+                }
+                if ($sysDetail['typo3version'] < 15 && $sysDetail['targetVersion'] >= 14) {
+                    if (isset($extension['compatible14']) && $extension['compatible14'] == 1) {
+                        $this->SetTextColor(0, 115, 0);
+                        $this->Cell(20, 7, $this->translate('yes'), 1, 0, 'C', false);
+                    } else {
+                        $this->SetTextColor(255, 0, 0);
+                        if (isset($extension['customExt']) && $extension['customExt']) {
                             $this->Cell(20, 7, $this->translate('unknown'), 1, 0, 'C', false);
                         } else {
                             $this->Cell(20, 7, $this->translate('no'), 1, 0, 'C', false);
@@ -230,8 +250,11 @@ class PDF extends FPDF
         if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 12) {
             $this->Cell(20, 7, $overviewReport['totalCompatible12'], 1, 0, 'C', true);
         }
-        if ($sysDetail['typo3version'] < 13 && $sysDetail['targetVersion'] >= 13) {
+        if ($sysDetail['typo3version'] < 14 && $sysDetail['targetVersion'] >= 13) {
             $this->Cell(20, 7, $overviewReport['totalCompatible13'], 1, 0, 'C', true);
+        }
+        if ($sysDetail['typo3version'] < 15 && $sysDetail['targetVersion'] >= 14) {
+            $this->Cell(20, 7, $overviewReport['totalCompatible14'] ?? 0, 1, 0, 'C', true);
         }
         $this->Cell(84, 7, '', 1, 0, 'C', true);
         $this->Ln(20);
@@ -285,5 +308,46 @@ class PDF extends FPDF
         } else {
             return Localize::translate($key, 'ns_ext_compatibility');
         }
+    }
+
+    /**
+     * Validate extConf pdflogo: existing JPG/PNG under project or public path.
+     * Invalid paths fall back to the default logo (export still works).
+     */
+    protected function resolveAllowedPdfLogoPath(string $path): ?string
+    {
+        $path = trim($path);
+        if ($path === '' || str_contains($path, "\0")) {
+            return null;
+        }
+
+        $candidates = [$path];
+        if (!str_starts_with($path, DIRECTORY_SEPARATOR)) {
+            $candidates[] = Environment::getPublicPath() . '/' . ltrim($path, '/');
+            $candidates[] = Environment::getProjectPath() . '/' . ltrim($path, '/');
+        }
+
+        $allowedRoots = array_filter([
+            realpath(Environment::getProjectPath()) ?: null,
+            realpath(Environment::getPublicPath()) ?: null,
+        ]);
+
+        foreach ($candidates as $candidate) {
+            $realPath = realpath($candidate);
+            if ($realPath === false || !is_file($realPath) || !is_readable($realPath)) {
+                continue;
+            }
+            $extension = strtolower(pathinfo($realPath, PATHINFO_EXTENSION));
+            if (!in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
+                continue;
+            }
+            foreach ($allowedRoots as $root) {
+                if (str_starts_with($realPath, rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
+                    return $realPath;
+                }
+            }
+        }
+
+        return null;
     }
 }
